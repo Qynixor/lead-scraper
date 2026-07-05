@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lead Scraper Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; background: #0a0a0a; color: #e5e5e5; padding: 2rem; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .highlight { color: #facc15; }
+        .stats { display: flex; gap: 2rem; margin: 1.5rem 0; flex-wrap: wrap; }
+        .stat-card { background: #1a1a1a; padding: 1rem 2rem; border-radius: 12px; border: 1px solid #2a2a2a; }
+        .stat-card .number { font-size: 2rem; font-weight: 700; color: #facc15; }
+        .stat-card .label { color: #888; font-size: 0.85rem; }
+        .btn { background: #facc15; color: #0a0a0a; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; margin-right: 0.5rem; }
+        .btn-secondary { background: #2a2a2a; color: #e5e5e5; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; background: #1a1a1a; border-radius: 12px; overflow: hidden; }
+        th, td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid #2a2a2a; }
+        th { background: #242424; color: #facc15; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.5px; }
+        .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.7rem; font-weight: 600; }
+        .badge-reddit { background: #ff4500; color: white; }
+        .badge-so { background: #f48024; color: white; }
+        .badge-github { background: #6e5494; color: white; }
+        .badge-twitter { background: #1da1f2; color: white; }
+        .badge-quora { background: #b92b27; color: white; }
+        .lead-url { color: #facc15; text-decoration: none; }
+        .lead-url:hover { text-decoration: underline; }
+        .status { color: #888; margin: 1rem 0; }
+        .filter-bar { display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; }
+        .filter-bar input, .filter-bar select { background: #1a1a1a; color: #e5e5e5; border: 1px solid #2a2a2a; padding: 0.5rem 1rem; border-radius: 8px; }
+        .loading { display: none; color: #facc15; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Lead <span class="highlight">Scraper</span></h1>
+        <p style="color: #888; margin-bottom: 1.5rem;">Find people who need Django/Flask fixes across the web</p>
+
+        <div class="stats" id="stats">
+            <div class="stat-card">
+                <div class="number" id="totalLeads">{{ leads|length }}</div>
+                <div class="label">Total Leads</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="lastScrape">{{ last_scrape or 'Never' }}</div>
+                <div class="label">Last Scrape</div>
+            </div>
+            <div class="stat-card" id="platformStats">
+                <div class="number">-</div>
+                <div class="label">Platforms</div>
+            </div>
+        </div>
+
+        <div class="filter-bar">
+            <button class="btn" onclick="runScrape()">🔄 Run Scrape</button>
+            <button class="btn btn-secondary" onclick="exportCSV()">📥 Export CSV</button>
+            <select id="platformFilter" onchange="filterLeads()">
+                <option value="">All Platforms</option>
+                <option value="Reddit">Reddit</option>
+                <option value="Stack Overflow">Stack Overflow</option>
+                <option value="GitHub Issues">GitHub Issues</option>
+                <option value="Twitter/X">Twitter/X</option>
+                <option value="Quora">Quora</option>
+            </select>
+            <input type="text" id="keywordFilter" placeholder="Filter by keyword..." onkeyup="filterLeads()">
+            <span class="loading" id="loading">⏳ Scraping in progress...</span>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Platform</th>
+                    <th>Title</th>
+                    <th>Author</th>
+                    <th>Time</th>
+                    <th>Link</th>
+                </tr>
+            </thead>
+            <tbody id="leadTable">
+                {% for lead in leads %}
+                <tr>
+                    <td><span class="badge badge-{{ lead.platform|lower|replace(' ', '') }}">{{ lead.platform }}</span></td>
+                    <td>{{ lead.title[:80] }}{% if lead.title|length > 80 %}...{% endif %}</td>
+                    <td>{{ lead.author }}</td>
+                    <td>{{ lead.time }}</td>
+                    <td><a href="{{ lead.url }}" target="_blank" class="lead-url">View</a></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #888; padding: 2rem;">
+                        No leads found. Click "Run Scrape" to get started.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        async function runScrape() {
+            document.getElementById('loading').style.display = 'inline';
+            document.getElementById('status').textContent = '⏳ Scraping all platforms... (may take 2-3 minutes)';
+            
+            try {
+                const response = await fetch('/scrape');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    document.getElementById('status').textContent = `✅ Found ${data.count} leads! Refreshing...`;
+                    location.reload();
+                }
+            } catch (error) {
+                document.getElementById('status').textContent = '❌ Error during scrape. Check console.';
+                console.error(error);
+            }
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        async function exportCSV() {
+            const response = await fetch('/export');
+            const data = await response.json();
+            if (data.status === 'success') {
+                document.getElementById('status').textContent = '✅ CSV exported! Check your project folder for leads.csv';
+            } else {
+                document.getElementById('status').textContent = '❌ ' + data.error;
+            }
+        }
+
+        async function filterLeads() {
+            const platform = document.getElementById('platformFilter').value;
+            const keyword = document.getElementById('keywordFilter').value;
+            
+            const response = await fetch(`/filter?platform=${platform}&keyword=${keyword}`);
+            const data = await response.json();
+            
+            const tbody = document.getElementById('leadTable');
+            if (data.count === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #888; padding: 2rem;">No matches found</td></tr>`;
+                return;
+            }
+            
+            tbody.innerHTML = data.leads.map(lead => `
+                <tr>
+                    <td><span class="badge badge-${lead.platform.toLowerCase().replace(/ /g, '')}">${lead.platform}</span></td>
+                    <td>${lead.title.slice(0, 80)}${lead.title.length > 80 ? '...' : ''}</td>
+                    <td>${lead.author}</td>
+                    <td>${lead.time}</td>
+                    <td><a href="${lead.url}" target="_blank" class="lead-url">View</a></td>
+                </tr>
+            `).join('');
+        }
+
+        // Load platform stats
+        async function loadStats() {
+            const response = await fetch('/stats');
+            const data = await response.json();
+            if (data.total !== undefined) {
+                document.getElementById('totalLeads').textContent = data.total;
+                const platStats = document.getElementById('platformStats');
+                platStats.innerHTML = `<div class="number">${Object.keys(data.platforms || {}).length}</div>
+                                       <div class="label">${Object.keys(data.platforms || {}).join(', ')}</div>`;
+            }
+        }
+        loadStats();
+    </script>
+</body>
+</html>
